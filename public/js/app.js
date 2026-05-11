@@ -470,12 +470,25 @@ function mostrarMapaModal(lat, lng) {
 // Sección 11 - Recursos Nativos
 
 
-// Opciones de configuración para la geolocalización
-var geoOpciones = {
-    enableHighAccuracy: true,  // Solicita la mayor precisión posible (GPS)
-    timeout: 10000,            // Tiempo máximo de espera: 10 segundos
-    maximumAge: 0              // No usar caché; siempre obtener posición fresca
+// Validación de antigüedad de ubicación
+var MAXIMO_EDAD_UBICACION = 30000;
+
+// Opciones de configuración para la geolocalización con ALTA precisión (GPS)
+var geoOpcionesAlta = {
+    enableHighAccuracy: true,
+    timeout: 10000,
+    maximumAge: MAXIMO_EDAD_UBICACION
 };
+
+// Opciones de respaldo (baja precisión)
+var geoOpcionesBaja = {
+    enableHighAccuracy: false,
+    timeout: 10000,
+    maximumAge: MAXIMO_EDAD_UBICACION
+};
+
+// Bandera que indica si ya intentamos alta precisión y falló
+var modoAltaPrecisionActivo = true;
 
 // ID del seguimiento activo; null significa que no hay seguimiento en curso
 var watchId = null;
@@ -483,6 +496,33 @@ var watchId = null;
 
 // Función dedicada para manejar errores de geolocalización
 function manejarErrorGeo( err ) {
+
+    if ( modoAltaPrecisionActivo && err.code !== err.PERMISSION_DENIED ) {
+        console.warn('Alta precisión falló (código ' + err.code + '). '
+                     + 'Cambiando a baja precisión como respaldo...');
+
+        modoAltaPrecisionActivo = false;
+
+        if ( watchId !== null ) {
+            navigator.geolocation.clearWatch( watchId );
+            watchId = null;
+        }
+
+        $.mdtoast('GPS no disponible. Usando baja precisión...', {
+            interaction: true,
+            interactionTimeout: 3000,
+            actionText: 'Ok'
+        });
+
+        watchId = navigator.geolocation.watchPosition(
+            manejarExitoGeo,
+            manejarErrorGeo,
+            geoOpcionesBaja
+        );
+
+        console.log('Seguimiento en baja precisión iniciado con ID:', watchId);
+        return;
+    }
 
     var mensajeError;
 
@@ -500,7 +540,7 @@ function manejarErrorGeo( err ) {
             break;
 
         case err.TIMEOUT:
-            // La solicitud tardó más que el valor definido en geoOpciones.timeout
+            // La solicitud tardó más que el valor definido en geoOpcionesAlta.timeout
             mensajeError = 'Tiempo de espera agotado. Intente nuevamente';
             break;
 
@@ -603,6 +643,8 @@ btnLocation.on('click', () => {
         detenerSeguimiento();
     }
 
+    modoAltaPrecisionActivo = true;
+
     // Paso 3: Informar al usuario que se está iniciando el rastreo
     $.mdtoast('Rastreando posición...', {
         interaction: true,
@@ -610,16 +652,14 @@ btnLocation.on('click', () => {
         actionText: 'Ok!'
     });
 
-    // Paso 4: Iniciar seguimiento continuo con watchPosition
-    // A diferencia de getCurrentPosition (una sola lectura),
-    // watchPosition llama al callback cada vez que la posición cambia
+    // Paso 4: Iniciar seguimiento continuo con watchPosition usando ALTA precisión
     watchId = navigator.geolocation.watchPosition(
-        manejarExitoGeo,   // Se ejecuta cada vez que hay una nueva posición
-        manejarErrorGeo,   // Se ejecuta si ocurre cualquier error
-        geoOpciones        // Opciones: alta precisión, sin caché, timeout 10s
+        manejarExitoGeo,
+        manejarErrorGeo,
+        geoOpcionesAlta
     );
 
-    console.log('Seguimiento iniciado con ID:', watchId);
+    console.log('Seguimiento iniciado (alta precisión) con ID:', watchId);
 
 });
 
