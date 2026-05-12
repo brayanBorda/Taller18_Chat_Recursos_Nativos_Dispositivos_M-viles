@@ -54,11 +54,14 @@ var modalMapa        = $('.modal-mapa');
 
 var btnTomarFoto     = $('#tomar-foto-btn');
 var btnPhoto         = $('#photo-btn');
+var btnGrabarVideo   = $('#grabar-video-btn');
+var btnDetenerVideo  = $('#detener-video-btn');
 var contenedorCamara = $('.camara-contenedor');
 
 var lat  = null;
 var lng  = null; 
 var foto = null; 
+var videoGrabado = null; 
 
 // El usuario, contiene el ID del héroe seleccionado
 var usuario;
@@ -71,9 +74,7 @@ const camara = new Camara( $('#player')[0] );
 
 // ===== Codigo de la aplicación
 
-function crearMensajeHTML(mensaje, personaje, lat, lng, foto) {
-
-    // console.log(mensaje, personaje, lat, lng);
+function crearMensajeHTML(mensaje, personaje, lat, lng, foto, video) {
 
     var content =`
     <li class="animated fadeIn fast"
@@ -98,6 +99,16 @@ function crearMensajeHTML(mensaje, personaje, lat, lng, foto) {
                 <img class="foto-mensaje" src="${ foto }">
         `;
     }
+
+    if ( video ) {
+        content += `
+                <br>
+                <video width="250" height="200" controls style="border-radius: 5px;">
+                    <source src="${ video }" type="video/webm">
+                    Tu navegador no soporta video
+                </video>
+        `;
+    }
         
     content += `</div>        
                 <div class="arrow"></div>
@@ -106,13 +117,10 @@ function crearMensajeHTML(mensaje, personaje, lat, lng, foto) {
     `;
 
     
-    // si existe la latitud y longitud, 
-    // llamamos la funcion para crear el mapa
     if ( lat ) {
         crearMensajeMapa( lat, lng, personaje );
     }
     
-    // Borramos la latitud y longitud por si las usó
     lat = null;
     lng = null;
 
@@ -233,14 +241,23 @@ postBtn.on('click', function() {
         return;
     }
 
+    var videoBase64 = null;
+    if ( videoGrabado && videoGrabado.blob ) {
+        const reader = new FileReader();
+        reader.onload = function() {
+            videoBase64 = reader.result;
+        };
+        reader.readAsDataURL(videoGrabado.blob);
+    }
+
     var data = {
         mensaje: mensaje,
         user: usuario,
         lat: lat,
         lng: lng,
-        foto: foto
+        foto: foto,
+        video: videoBase64
     };
-
 
     fetch('api', {
         method: 'POST',
@@ -253,10 +270,11 @@ postBtn.on('click', function() {
     .then( res => console.log( 'app.js', res ))
     .catch( err => console.log( 'app.js error:', err ));
 
-
-    crearMensajeHTML( mensaje, usuario, lat, lng, foto );
+    var videoUrl = videoGrabado ? videoGrabado.url : null;
+    crearMensajeHTML( mensaje, usuario, lat, lng, foto, videoUrl );
     
     foto = null;
+    videoGrabado = null;
 });
 
 
@@ -696,6 +714,58 @@ btnTomarFoto.on('click', () => {
     
     // console.log(foto);
 
+});
+
+
+// Boton para grabar video
+btnGrabarVideo.on('click', () => {
+
+    const resultado = camara.grabarVideo();
+
+    if ( resultado.exito ) {
+        btnGrabarVideo.hide();
+        btnDetenerVideo.show();
+        
+        $.mdtoast('Grabando video', {
+            interaction: true,
+            interactionTimeout: 2000,
+            type: 'success'
+        });
+
+    } else {
+        $.mdtoast('Error: ' + resultado.mensaje, {
+            interaction: true,
+            interactionTimeout: 3000,
+            type: 'danger'
+        });
+    }
+});
+
+
+// Boton para detener grabacion
+btnDetenerVideo.on('click', async () => {
+
+    const resultado = await camara.detenerGrabacion();
+
+    if ( resultado.exito ) {
+        videoGrabado = resultado;
+        btnDetenerVideo.hide();
+        btnGrabarVideo.show();
+        camara.apagar();
+
+        $.mdtoast('Video grabado: ' + (resultado.tamaño / 1024).toFixed(2) + ' KB', {
+            interaction: true,
+            interactionTimeout: 3000,
+            type: 'success'
+        });
+
+    } else {
+        $.mdtoast('Error: ' + resultado.mensaje, {
+            interaction: true,
+            interactionTimeout: 3000,
+            type: 'danger'
+        });
+    }
 });
 
 
