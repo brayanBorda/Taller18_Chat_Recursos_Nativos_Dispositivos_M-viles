@@ -585,6 +585,55 @@ function detenerSeguimiento() {
 }
 
 
+// Tiempo máximo (ms) para que el iframe del mapa termine de cargar
+var TIMEOUT_CARGA_MAPA = 8000;
+
+// Referencia al temporizador; permite cancelarlo si el mapa carga a tiempo
+var timerCargaMapa = null;
+
+
+// Inicia el temporizador de carga del mapa.
+// Si el iframe no dispara el evento 'load' antes de TIMEOUT_CARGA_MAPA,
+// muestra un error y oculta el mapa.
+function iniciarTimerCargaMapa( iframe ) {
+
+    cancelarTimerCargaMapa();
+
+    timerCargaMapa = setTimeout(function() {
+
+        console.error('Tiempo de carga del mapa agotado ('
+                      + TIMEOUT_CARGA_MAPA / 1000 + 's). '
+                      + 'Verifique su conexión a internet.');
+
+        $.mdtoast('El mapa tardó demasiado en cargar. Verifique su conexión.', {
+            interaction: true,
+            interactionTimeout: 5000,
+            actionText: 'Cerrar',
+            type: 'warning'
+        });
+
+        $('.geo-estado')
+            .css('background-color', '#e74c3c')
+            .html('<i class="fa fa-exclamation-triangle"></i> Error al cargar el mapa');
+
+        iframe.hide();
+
+    }, TIMEOUT_CARGA_MAPA);
+
+    console.log('Timer de carga del mapa iniciado (' + TIMEOUT_CARGA_MAPA / 1000 + 's)');
+}
+
+
+// Cancela el temporizador si el mapa cargó a tiempo
+function cancelarTimerCargaMapa() {
+
+    if ( timerCargaMapa !== null ) {
+        clearTimeout( timerCargaMapa );
+        timerCargaMapa = null;
+    }
+}
+
+
 // Actualiza el src del iframe existente sin recrearlo,
 // o lo crea si aún no existe en el modal
 function actualizarMapaModal( lat, lng ) {
@@ -593,10 +642,18 @@ function actualizarMapaModal( lat, lng ) {
 
     if ( iframeExistente.length > 0 ) {
 
-        // Ya existe el mapa: solo actualiza el centro sin recargar el DOM
+        // Ya existe el mapa: actualiza el centro y reinicia el timer
         var nuevoSrc = 'https://www.google.com/maps/embed/v1/view?key=' + googleMapKey +
                        '&center=' + lat + ',' + lng + '&zoom=17';
+
+        iframeExistente.show();
         iframeExistente.attr('src', nuevoSrc);
+
+        $('.geo-estado')
+            .css('background-color', '#2ecc71')
+            .html('<i class="fa fa-circle-notch fa-spin"></i> Rastreando posición...');
+
+        iniciarTimerCargaMapa( iframeExistente );
 
     } else {
 
@@ -610,18 +667,34 @@ function actualizarMapaModal( lat, lng ) {
                     Rastreando posición...
                 </div>
                 <iframe
+                    id="mapa-iframe"
                     width="100%"
                     height="250"
                     frameborder="0"
                     src="https://www.google.com/maps/embed/v1/view?key=${ googleMapKey }&center=${ lat },${ lng }&zoom=17" allowfullscreen>
-                </iframe>
+                    </iframe>
             </div>
         `;
 
         modal.append( content );
+
+        var nuevoIframe = $('#mapa-iframe');
+
+        // Cuando el iframe carga correctamente, cancelar el timer
+        nuevoIframe.on('load', function() {
+
+            cancelarTimerCargaMapa();
+            console.log('Mapa cargado correctamente');
+
+            $('.geo-estado')
+                .css('background-color', '#2ecc71')
+                .html('<i class="fa fa-circle-notch fa-spin"></i> Rastreando posición...');
+        });
+
+        // Iniciar el temporizador desde que se crea el iframe
+        iniciarTimerCargaMapa( nuevoIframe );
     }
 }
-
 
 // Obtener y rastrear la geolocalización
 btnLocation.on('click', () => {
